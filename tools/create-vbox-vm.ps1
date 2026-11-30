@@ -23,7 +23,8 @@ if (-not $vbm) { $vbm = Join-Path $env:ProgramFiles "Oracle\VirtualBox\VBoxManag
 if (-not (Test-Path $vbm)) { throw "VBoxManage not found - install VirtualBox 7 first (https://www.virtualbox.org)" }
 
 if (-not $Iso) {
-    $Iso = Get-ChildItem "D:\RyuOS-Build\out\RyuOS-*.iso" -ErrorAction SilentlyContinue |
+    # The Ryū OS build puts the finished ISO in this repository's iso folder.
+    $Iso = Get-ChildItem (Join-Path $PSScriptRoot "..\iso\RyuOS-*.iso") -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName
 }
 if (-not $Iso -or -not (Test-Path $Iso)) { throw "ISO not found; pass -Iso <path>" }

@@ -70,6 +70,8 @@ Ryū OS's build (`core/build/build.sh`) finds this folder through `LIVEDISK_SRC`
 | `initramfs` | `mklive.sh initramfs`. |
 | `iso` | Copies the kernel and the initramfs into the system's `/boot`, so an installed system can boot. Renders the boot menu background (the aurora) with RyūGlass. Then runs `mklive.sh iso`. |
 
+The finished ISO and its `.sha256` file are copied into this repository's **`iso/`** folder, next to the boot menu template. Git ignores them there. That's where `tools/create-vbox-vm.ps1` looks for the ISO by default.
+
 After changing something here, rebuild just those stages from the Ryū OS folder:
 
 ```powershell
@@ -94,7 +96,7 @@ python3 tools/qemu-test.py --mode bios --do "wait 90; shot desktop; key meta_l-r
 **`create-vbox-vm.ps1`** creates a VirtualBox VM for the disk, on Windows:
 
 ```powershell
-.\tools\create-vbox-vm.ps1 -Start                      # BIOS, 4 GB, the newest ISO in D:\RyuOS-Build\out
+.\tools\create-vbox-vm.ps1 -Start                      # BIOS, 4 GB, the newest ISO in iso\
 .\tools\create-vbox-vm.ps1 -Name "Ryu OS (EFI)" -Efi -MemoryMB 2048
 ```
 
