@@ -88,10 +88,13 @@ iso() {
         info "system tree unchanged: reusing rootfs.sfs"
     else
         info "squashfs ($comp -$level)"
-        rm -f "$sfs"
-        mksquashfs "$rootfs" "$sfs" -noappend -quiet -no-progress -b 1M \
+        # Written under another name first: an interrupted run must not leave a partial image
+        # that the next run would take for an up-to-date one.
+        rm -f "$sfs" "$sfs.part"
+        mksquashfs "$rootfs" "$sfs.part" -noappend -quiet -no-progress -b 1M \
             -comp "$comp" -Xcompression-level "$level" \
             -no-xattrs -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*'
+        mv "$sfs.part" "$sfs"
     fi
     info "rootfs.sfs: $(du -h "$sfs" | cut -f1)"
 
