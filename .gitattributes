@@ -1,0 +1,3 @@
+# mklive.sh and the initramfs run on Linux, straight from this checkout (in WSL on Windows), so
+# keep LF line endings even in a Windows checkout (a CRLF in a #! line breaks a script).
+* text=auto eol=lf

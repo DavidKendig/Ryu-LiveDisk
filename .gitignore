@@ -1,0 +1,5 @@
+# a work folder or output left in the checkout
+/out/
+*.iso
+*.iso.d/
+*.iso.sha256

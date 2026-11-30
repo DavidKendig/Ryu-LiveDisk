@@ -1,0 +1,103 @@
+#!/bin/busybox sh
+# Ryū OS initramfs.
+#
+# Live boot:    finds the boot medium labelled RYUOS, mounts ryuos/rootfs.sfs (squashfs)
+#               straight from it and stacks a tmpfs overlay on top. The image is read on
+#               demand instead of being copied into RAM, which keeps memory use low.
+# Installed:    root=LABEL=.../UUID=.../dev/... mounts that filesystem directly.
+#
+# Kernel options: ryu.label=NAME  ryu.toram  ryu.debug  ryu.nogui  root=...
+/bin/busybox --install -s /bin
+export PATH=/bin
+
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /run
+mount -t tmpfs -o mode=0755,nosuid,nodev run /run
+
+LABEL=RYUOS TORAM=0 DEBUG=0 ROOT="" QUIET=0
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        ryu.label=*) LABEL="${arg#ryu.label=}" ;;
+        ryu.toram) TORAM=1 ;;
+        ryu.debug) DEBUG=1 ;;
+        root=*) ROOT="${arg#root=}" ;;
+        quiet) QUIET=1 ;;
+    esac
+done
+[ "$DEBUG" = 1 ] && set -x
+msg() { [ "$QUIET" = 1 ] || echo "ryu: $*"; }
+rescue() {
+    echo "ryu: $*"
+    echo "ryu: dropping to a rescue shell (type 'exit' to retry the boot)."
+    setsid cttyhack sh
+}
+
+# Wait for a block device matching $1 (LABEL=, UUID= or a path) for up to 30 s.
+find_dev() {
+    i=0
+    while [ $i -lt 60 ]; do
+        case "$1" in
+            LABEL=*|UUID=*) d=$(findfs "$1" 2>/dev/null) ;;
+            *) d="$1"; [ -b "$d" ] || d="" ;;
+        esac
+        [ -n "$d" ] && { echo "$d"; return 0; }
+        sleep 0.5
+        i=$((i + 1))
+    done
+    return 1
+}
+
+mkdir -p /newroot
+if [ -n "$ROOT" ]; then
+    # ---- installed system ------------------------------------------------------------
+    dev=$(find_dev "$ROOT") || rescue "root device $ROOT not found"
+    msg "mounting $dev"
+    mount -o rw "$dev" /newroot || rescue "cannot mount $dev"
+else
+    # ---- live system -----------------------------------------------------------------
+    mkdir -p /run/ryu/media /run/ryu/lower /run/ryu/rw
+    msg "looking for the $LABEL medium"
+    media=""
+    i=0
+    while [ -z "$media" ] && [ $i -lt 60 ]; do
+        cand=$(findfs "LABEL=$LABEL" 2>/dev/null)
+        for d in $cand /dev/sr[0-9]* /dev/sd[a-z]* /dev/vd[a-z]* /dev/nvme[0-9]n[0-9]*; do
+            [ -b "$d" ] || continue
+            if mount -o ro "$d" /run/ryu/media 2>/dev/null; then
+                if [ -f /run/ryu/media/ryuos/rootfs.sfs ]; then media="$d"; break; fi
+                umount /run/ryu/media
+            fi
+        done
+        [ -n "$media" ] || { sleep 0.5; i=$((i + 1)); }
+    done
+    [ -n "$media" ] || rescue "boot medium not found"
+    msg "found $media"
+    sfs=/run/ryu/media/ryuos/rootfs.sfs
+    if [ "$TORAM" = 1 ]; then
+        msg "copying the system image to RAM"
+        mkdir -p /run/ryu/ram
+        mount -t tmpfs -o mode=0755 ram /run/ryu/ram
+        cp "$sfs" /run/ryu/ram/rootfs.sfs || rescue "copy to RAM failed"
+        sfs=/run/ryu/ram/rootfs.sfs
+        umount /run/ryu/media
+    fi
+    mount -t squashfs -o ro,loop "$sfs" /run/ryu/lower || rescue "cannot mount $sfs"
+    mount -t tmpfs -o mode=0755,size=75% rw /run/ryu/rw
+    mkdir -p /run/ryu/rw/upper /run/ryu/rw/work
+    mount -t overlay overlay \
+        -o lowerdir=/run/ryu/lower,upperdir=/run/ryu/rw/upper,workdir=/run/ryu/rw/work /newroot ||
+        rescue "cannot assemble the overlay root"
+    # Tells the system it runs from the live image: the desktop opens without a login and
+    # offers the installer, which copies the untouched image from /run/ryu/lower.
+    echo live >/run/ryu/live
+fi
+
+[ -x /newroot/sbin/init ] || [ -L /newroot/sbin/init ] || rescue "no /sbin/init on the root filesystem"
+mkdir -p /newroot/run /newroot/dev /newroot/proc /newroot/sys
+mount --move /run /newroot/run
+mount --move /dev /newroot/dev
+mount --move /sys /newroot/sys
+mount --move /proc /newroot/proc
+exec switch_root /newroot /sbin/init
